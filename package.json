@@ -6,6 +6,7 @@
   "description": "Frontend-only wedding RSVP for Maya Marangoni and Benjamin Hogan",
   "scripts": {
     "dev": "node scripts/serve.mjs --mock",
+    "dev:live": "node scripts/serve.mjs --live",
     "build": "node scripts/build.mjs",
     "preview": "node scripts/serve.mjs --production",
     "test": "node --test tests/unit/*.test.js",

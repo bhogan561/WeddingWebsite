@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { config } from '../../public/js/config.js';
+import { previewUrls } from '../support/preview-urls.js';
 
 async function verify(page, firstName = 'Avery', lastName = 'Willow', pin = '1042') {
   await page.getByLabel('First name', { exact: true }).fill(firstName);
@@ -17,7 +19,22 @@ async function review(page, email = 'avery@example.test') {
 async function submit(page) {
   await page.getByRole('button', { name: 'Send RSVP', exact: true }).click();
 }
-test.beforeEach(async ({ page }) => { await page.goto('/'); });
+const blockedRequests = new WeakMap();
+test.beforeEach(async ({ context, page }) => {
+  const blocked = [];
+  blockedRequests.set(context, blocked);
+  // No automated scenario may contact the deployed backend, including saves.
+  // Explicit page-level API intercepts below take precedence over this guard.
+  await context.route(/^https?:\/\//, route => {
+    if (new URL(route.request().url()).hostname === '127.0.0.1') return route.fallback();
+    blocked.push(route.request().url());
+    return route.abort('blockedbyclient');
+  });
+  await page.goto('/');
+});
+test.afterEach(async ({ context }) => {
+  expect(blockedRequests.get(context), 'Unexpected external requests were blocked').toEqual([]);
+});
 
 test('individual completes RSVP, has no preselected answer, and can modify', async ({ page }, testInfo) => {
   await page.screenshot({ path: testInfo.outputPath('invitation.png'), fullPage: true, animations: 'disabled' });
@@ -208,14 +225,79 @@ test('keyboard navigation, email errors, focus, progress, and responsive overflo
 });
 
 test('production build has no mock activation, guest data, or public dev files', async ({ page, request }) => {
-  await page.goto('http://127.0.0.1:4174/?mock=true');
+  await page.goto(`${previewUrls.production}/?mock=true`);
   await expect(page.locator('#development-banner')).toBeHidden();
-  await expect(page.getByRole('alert')).toContainText('aren’t available just yet');
-  await expect(page.getByRole('button', { name: 'Find my invitation' })).toBeDisabled();
+  await expect(page.getByRole('alert')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Find my invitation' })).toBeEnabled();
   expect(await page.locator('meta[name=rsvp-development]').count()).toBe(0);
   for (const file of ['/__dev/mock-api.js', '/__dev/mock-fixtures.js', '/dev/mock-fixtures.js', '/package.json']) {
-    expect((await request.get(`http://127.0.0.1:4174${file}`)).status()).toBe(404);
+    expect((await request.get(`${previewUrls.production}${file}`)).status()).toBe(404);
   }
-  expect((await request.get('http://127.0.0.1:4174/robots.txt')).status()).toBe(200);
+  expect((await request.get(`${previewUrls.production}/robots.txt`)).status()).toBe(200);
   await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/);
+  let captured;
+  await page.route(config.apiEndpoint, route => {
+    captured = route.request().postDataJSON();
+    return route.fulfill({ json: { ok: false, error: { code: 'INVALID_INVITATION' } } });
+  });
+  // This fictional invitation exists in mocks; rejection proves production used
+  // the configured transport rather than silently falling back to mock data.
+  await verify(page);
+  expect(captured).toEqual({ version: 1, action: 'verifyInvitation', firstName: 'Avery', lastName: 'Willow', pin: '1042' });
+  await expect(page.getByRole('alert')).toContainText('couldn’t find a matching invitation');
+  await expect(page.locator('.attendee')).toHaveCount(0);
+});
+
+test('missing endpoint still disables lookup without falling back to mocks', async ({ page }) => {
+  await page.route('**/js/config.js', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(config.apiEndpoint, '') });
+  });
+  await page.goto(`${previewUrls.production}/`);
+  await expect(page.getByRole('alert')).toContainText('aren’t available just yet');
+  await expect(page.getByRole('button', { name: 'Find my invitation' })).toBeDisabled();
+});
+
+test('live preview uses intercepted transport, honors backend override, and retries failed saves', async ({ page, request }) => {
+  const captured = [];
+  let saveAttempts = 0;
+  await page.route(config.apiEndpoint, async route => {
+    const req = route.request();
+    const payload = req.postDataJSON();
+    captured.push(payload);
+    expect(req.method()).toBe('POST');
+    expect(req.headers()['content-type']).toBe('text/plain;charset=UTF-8');
+    let envelope;
+    if (payload.action === 'verifyInvitation') envelope = { ok: true, data: { sessionToken: 'fictional-intercepted-token', expiresAt: '2099-01-01T00:00:00Z' } };
+    else if (payload.action === 'getInvitation') envelope = { ok: true, data: {
+      invitationId: 'fictional-live-test', rsvpOpen: true, rsvpDeadline: '2020-01-01T00:00:00Z',
+      confirmationEmail: '', attendees: [{ id: 'fictional-live-seat', displayName: 'Avery Willow', requiresName: false, response: null }],
+    } };
+    else if (payload.action === 'submitRsvp') {
+      envelope = ++saveAttempts === 1
+        ? { ok: false, error: { code: 'SAVE_FAILED' } }
+        : { ok: true, data: { saved: true, savedAt: '2028-01-01T00:00:00Z', receiptId: 'fictional-intercepted-receipt' } };
+    } else throw new Error('Unexpected API action');
+    await route.fulfill({ json: envelope });
+  });
+  await page.goto(`${previewUrls.live}/?mock=true`);
+  await expect(page.locator('#development-banner')).toContainText('Real RSVP backend');
+  await expect(page.locator('meta[name=rsvp-development]')).toHaveAttribute('content', 'live');
+  for (const file of ['/__dev/mock-api.js', '/__dev/mock-fixtures.js']) {
+    expect((await request.get(`${previewUrls.live}${file}`)).status()).toBe(404);
+  }
+  await verify(page);
+  await expect(page.locator('#deadline-note')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review RSVP' })).toBeEnabled();
+  await attend(page);
+  await review(page);
+  await submit(page);
+  await expect(page.getByRole('alert')).toContainText('couldn’t confirm');
+  await expect(page.getByRole('heading', { name: 'Review your RSVP' })).toBeVisible();
+  await submit(page);
+  await expect(page.getByRole('heading', { name: 'Your RSVP is saved' })).toBeVisible();
+  expect(captured.map(p => p.action)).toEqual(['verifyInvitation', 'getInvitation', 'submitRsvp', 'submitRsvp']);
+  expect(captured[1].sessionToken).toBe('fictional-intercepted-token');
+  expect(captured[2]).toEqual(captured[3]);
+  expect(captured[2].attendees).toEqual([{ attendeeId: 'fictional-live-seat', attendance: 'accept', guestName: null, dietaryRestrictions: '' }]);
 });

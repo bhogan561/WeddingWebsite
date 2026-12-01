@@ -6,8 +6,8 @@ export const config = Object.freeze({
   weddingDateLabel: 'May 6, 2028',
   mainWebsiteUrl: 'https://hogan2028.com',
   rsvpWebsiteUrl: 'https://rsvp.hogan2028.com',
-  apiEndpoint: '', // Future public HTTPS Apps Script /exec URL; leave blank until coordinated.
+  apiEndpoint: 'https://script.google.com/macros/s/AKfycbzT-07eFJNE16NLxjFN9bo-OsqQWFD-cO6RRScKc97Kp1nQNRMzaC3ns1PTpbFIyvr1oA/exec',
   requestTimeoutMs: 15000,
-  // Optional ISO 8601 instant WITH timezone, once confirmed. Backend remains authoritative.
+  // Leave unset. The backend decides whether RSVPs are open, including admin overrides.
   rsvpDeadline: null,
 });

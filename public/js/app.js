@@ -2,16 +2,16 @@ import { config } from './config.js';
 import { createApi, mockAllowed } from './api/client.js';
 import { ApiError } from './api/errors.js';
 import { createState, loadInvitation, prepareSubmission } from './state.js';
-import { validateLookup, validateAttendees, validateEmail, deadlinePassed, limits } from './validation.js';
+import { validateLookup, validateAttendees, validateEmail, limits } from './validation.js';
 
 const $ = id => document.getElementById(id);
-const developmentMarker = document.querySelector('meta[name="rsvp-development"]')?.content === 'mock';
+const developmentMode = document.querySelector('meta[name="rsvp-development"]')?.content;
+const developmentMarker = developmentMode === 'mock';
 const isMock = mockAllowed(location.hostname, developmentMarker);
 const panels = [$('lookup-form'), $('attendance-form'), $('review-form'), $('confirmation')];
 let state = createState();
 let api;
 let reauthenticating = false;
-let deadlineTimer;
 let validationNotice = false;
 const stepContent = [
   ['A little note of reply', 'Find your invitation', 'Enter your name as it appears on your invitation, along with your four-digit invitation PIN.'],
@@ -89,28 +89,21 @@ function setBusy(busy, message = '') {
   });
 }
 
-function isClosed() {
-  return state.closed || deadlinePassed(config.rsvpDeadline) || deadlinePassed(state.deadline);
-}
-
 function enforceDeadline() {
-  clearTimeout(deadlineTimer);
-  if (isClosed()) {
-    state.closed = true;
+  // Only the backend's rsvpOpen / RSVP_CLOSED decision can close responses.
+  // A past deadline may be intentionally overridden by an administrator.
+  if (state.closed) {
     document.querySelectorAll('button[type="submit"], #modify-rsvp').forEach(button => { button.disabled = true; });
     notice(new ApiError('RSVP_CLOSED').message);
     return true;
   }
-  const deadlines = [config.rsvpDeadline, state.deadline].filter(Boolean).map(Date.parse).filter(Number.isFinite);
-  if (deadlines.length) deadlineTimer = setTimeout(enforceDeadline, Math.min(Math.max(0, Math.min(...deadlines) - Date.now()), 2147483647));
   return false;
 }
 
 function showDeadline() {
-  const deadlines = [config.rsvpDeadline, state.deadline].filter(Boolean).map(Date.parse).filter(Number.isFinite);
-  const deadline = deadlines.length ? new Date(Math.min(...deadlines)) : null;
+  const deadline = state.deadline ? new Date(state.deadline) : null;
   $('deadline-note').hidden = !deadline;
-  $('deadline-note').textContent = deadline ? `Kindly reply by ${deadline.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })}.` : '';
+  $('deadline-note').textContent = deadline ? `RSVP deadline: ${deadline.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })}.` : '';
 }
 
 function handleError(error) {
@@ -291,7 +284,8 @@ window.addEventListener('pagehide', () => { api?.clearSession(); });
 window.addEventListener('pageshow', event => { if (event.persisted && api) resetInvitation(); });
 
 async function initialize() {
-  $('development-banner').hidden = !isMock;
+  $('development-banner').hidden = !isMock && developmentMode !== 'live';
+  if (developmentMode === 'live') $('development-banner').textContent = 'Local live API preview · Real RSVP backend · Use approved test invitations only';
   document.title = `Kindly reply · ${config.couple}`;
   $('couple-names').textContent = config.fullNames;
   // Keep the intended line breaks without interpreting settings as HTML.

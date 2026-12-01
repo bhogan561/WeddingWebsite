@@ -1,10 +1,10 @@
 # Proposed frontend API contract · version 1
 
-**Draft for coordination with the separately developed Google Apps Script backend.** No backend is assumed deployed, implemented, or currently compatible. This repository contains frontend code and browser-only fictional mocks. Do not copy private guest data or real tokens into this public document.
+**Version 1 frontend contract for the separately maintained Google Apps Script backend.** The deployed endpoint is configured in `public/js/config.js`. Manual anonymous POST, redirect, CORS, localhost browser fetch and JSON parsing checks have passed. Authenticated response compatibility still needs approved integration testing; the health response alone does not verify every RSVP operation. This repository contains frontend code and browser-only fictional mocks. Do not copy private guest data or real tokens into this public document. Backend RSVP submissions and confirmation emails are currently intentionally disabled.
 
 ## Transport proposal and integration gate
 
-Configure the future public HTTPS `/exec` endpoint in `public/js/config.js`. It is an address, not a secret. All three operations use **POST to the same URL**, with `Content-Type: text/plain;charset=UTF-8` and a JSON-serialized body. No custom authorization headers, cookies, query credentials or tokens in URLs are used. `credentials: "omit"`, `mode: "cors"`, `redirect: "follow"`, `cache: "no-store"`, and `referrerPolicy: "no-referrer"` are explicit. A 15-second configurable timeout covers the request and reading its response body.
+The public HTTPS `/exec` endpoint is centralized in `public/js/config.js`. It is an address, not a secret. All operations use **POST to the same URL**, with `Content-Type: text/plain;charset=UTF-8` and a JSON-serialized body. No custom authorization headers, cookies, query credentials or tokens in URLs are used. `credentials: "omit"`, `mode: "cors"`, `redirect: "follow"`, `cache: "no-store"`, and `referrerPolicy: "no-referrer"` are explicit. A 15-second configurable timeout covers the request and reading its response body.
 
 This proposal uses a CORS-safelisted content type to avoid a preflight. It **does not bypass CORS**: the browser must still receive a readable cross-origin response. Google documents that Content Service redirects its response to a one-time URL on `script.googleusercontent.com`; clients must follow redirects. The static site's content security policy allows connections to `script.google.com` and `script.googleusercontent.com` for this reason. Recheck it if the agreed endpoint changes.
 
@@ -33,6 +33,22 @@ or:
 Apps Script application errors may use HTTP 200 with `ok: false`; the client inspects the envelope before treating it as success. For non-2xx HTTP responses the initial transport maps 429 to `RATE_LIMITED` and other statuses to `SERVER_ERROR`. Authentication/deadline/application failures should use the error envelope so the UI can respond precisely. Never include guest lists, stack traces, credential details or spreadsheet data in error messages. Unknown error codes map to a generic message; backend-provided free text is not rendered.
 
 Date/time values are ISO 8601 instants **with an explicit timezone**, such as `2028-04-01T23:59:59-04:00` or `2028-04-02T03:59:59Z`. The date examples here are illustrative and do not set the wedding's RSVP deadline. `null` is the explicit unset deadline value during development. Tokens and record IDs are opaque case-sensitive strings.
+
+## Health check (read-only)
+
+The deployed backend supports an anonymous, non-mutating check using the same transport:
+
+```json
+{ "version": 1, "action": "health" }
+```
+
+Expected response:
+
+```json
+{ "ok": true, "data": { "service": "wedding-rsvp", "version": 1 } }
+```
+
+No PIN, session token, guest information or submission is needed. Health success confirms service availability, not authenticated RSVP response compatibility or whether submissions/emails are enabled. Automated tests do not call the real health endpoint; see the manual live-preview instructions in the README.
 
 ## 1. Verify invitation
 
@@ -106,7 +122,7 @@ Success `data`:
 - A missing or `null` `response` means no response yet. The UI leaves both attendance options unselected. Existing responses must use `accept` or `decline` and prepopulate the form.
 - `guestName` is the actual full name of an unnamed accepting guest. `dietaryRestrictions` is optional free text. Missing/null text in an existing response becomes an empty field.
 - `confirmationEmail` may be empty/null when no response exists; otherwise prepopulate it.
-- `rsvpOpen` is required and authoritative. `false` disables submission. A non-null `rsvpDeadline` must be a timezone-qualified instant. The frontend may close early based on the configured/backend deadline, but the backend enforces the real cutoff on every save.
+- `rsvpOpen` is required and authoritative. `false` disables submission. A non-null `rsvpDeadline` must be a timezone-qualified instant and is informational for the frontend. The public frontend deadline setting remains `null`; the frontend must honor `rsvpOpen: true` even with a past deadline, allowing the backend's administrative override. The backend enforces its current deadline/override policy on every save and may return `RSVP_CLOSED` if that decision changes after lookup.
 
 ## 3. Submit the complete invitation response
 
@@ -175,4 +191,4 @@ Local transport errors are `NETWORK`, `TIMEOUT`, `NOT_CONFIGURED`, and `INVALID_
 
 ## Outstanding coordination
 
-Agree the endpoint/deployment access, readable CORS across redirects, token lifetime, name matching, actual deadline and timezone, field limits, idempotency behavior/retention, concurrent-update policy, rate limits, confirmation-email behavior, and consistent save semantics. Test the real backend with dedicated non-production fixtures before release. No production spreadsheet access is needed to develop this frontend.
+Transport availability from localhost is manually confirmed. Validate authenticated verification/invitation shapes against this contract using approved test invitations, including `expiresAt`, stable `invitationId`, authorized attendee records, `rsvpOpen` and nullable/timezone-qualified `rsvpDeadline`. Unknown backend error codes currently become a generic service error; coordinate any additional disabled-submission code before release. Confirm token lifetime, name matching, backend deadline/override behavior, field limits, idempotency retention, concurrent updates, rate limits, email behavior and consistent save acknowledgements. Do not exercise real saves while backend submissions/emails are intentionally disabled. Repeat origin-specific browser checks before deployment. No production spreadsheet access is needed to develop this frontend.
