@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Kindly reply to the wedding invitation of Maya Marangoni and Benjamin Hogan, May 6, 2028.">
+  <title>Kindly reply · Maya &amp; Benjamin</title>
+  <link rel="icon" href="./assets/sprig.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./css/styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#rsvp">Skip to RSVP form</a>
+  <div id="development-banner" class="development-banner" hidden>Local preview · Fictional invitations only · No responses are sent</div>
+  <header class="site-header">
+    <a class="wordmark" data-main-link href="https://hogan2028.com" aria-label="Maya and Benjamin wedding website">Maya <span>&amp;</span> Benjamin</a>
+    <a class="home-link" data-main-link href="https://hogan2028.com">Wedding website</a>
+  </header>
+
+  <main class="page-layout">
+    <section class="welcome" aria-labelledby="welcome-title">
+      <p class="eyebrow">The wedding of</p>
+      <p class="couple-names" id="couple-names">Maya Marangoni<br><span>&amp;</span><br>Benjamin Hogan</p>
+      <div class="fine-rule" aria-hidden="true"></div>
+      <h1 id="welcome-title">Kindly reply</h1>
+      <p class="welcome-copy">Our next chapter begins with you.<br>We hope you’ll join us to celebrate.</p>
+      <p class="wedding-date"><time id="wedding-date" datetime="2028-05-06">May 6, 2028</time></p>
+      <img class="sprig" src="./assets/sprig.svg" alt="" width="130" height="150">
+    </section>
+
+    <section class="rsvp-card" id="rsvp" aria-labelledby="step-heading">
+      <nav aria-label="RSVP progress">
+        <ol class="progress">
+          <li aria-current="step"><span class="step-number" aria-hidden="true">1</span><span>Invitation</span></li>
+          <li><span class="step-number" aria-hidden="true">2</span><span>Attendance</span></li>
+          <li><span class="step-number" aria-hidden="true">3</span><span>Review</span></li>
+          <li><span class="step-number" aria-hidden="true">4</span><span>Confirmation</span></li>
+        </ol>
+      </nav>
+
+      <div class="card-body">
+        <p class="eyebrow" id="step-kicker">A little note of reply</p>
+        <h2 id="step-heading" tabindex="-1">Find your invitation</h2>
+        <p class="step-intro" id="step-intro">Enter your name as it appears on your invitation, along with your four-digit invitation PIN.</p>
+        <p id="deadline-note" class="deadline-note" hidden></p>
+        <div id="notice" class="notice" role="alert" hidden></div>
+        <p id="request-status" class="request-status" role="status" aria-live="polite"></p>
+
+        <form id="lookup-form" class="step-panel" novalidate autocomplete="off">
+          <div class="name-row">
+            <div class="field">
+              <label for="firstName">First name</label>
+              <input id="firstName" name="firstName" type="text" autocomplete="off" maxlength="120" required aria-describedby="firstName-error">
+              <p class="field-error" id="firstName-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="lastName">Last name</label>
+              <input id="lastName" name="lastName" type="text" autocomplete="off" maxlength="120" required aria-describedby="lastName-error">
+              <p class="field-error" id="lastName-error" hidden></p>
+            </div>
+          </div>
+          <div class="field pin-field">
+            <label for="pin">Invitation PIN</label>
+            <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" required aria-describedby="pin-hint pin-error">
+            <p class="field-hint" id="pin-hint">The four digits on your invitation, including any leading zeros.</p>
+            <p class="field-error" id="pin-error" hidden></p>
+          </div>
+          <button class="button primary full-width" type="submit">Find my invitation</button>
+          <p class="form-footnote">Your invitation is your guide. Please respond for each guest listed.</p>
+        </form>
+
+        <form id="attendance-form" class="step-panel" novalidate hidden autocomplete="off">
+          <div id="attendee-fields"></div>
+          <div class="actions">
+            <button class="button text-button" id="start-over" type="button">Find another invitation</button>
+            <button class="button primary" type="submit">Review RSVP</button>
+          </div>
+        </form>
+
+        <form id="review-form" class="step-panel" novalidate hidden autocomplete="off">
+          <div id="review-summary" class="review-summary"></div>
+          <div class="field email-field">
+            <label for="email">Confirmation email</label>
+            <input id="email" name="email" type="email" autocomplete="off" inputmode="email" maxlength="254" required aria-describedby="email-hint email-error">
+            <p class="field-hint" id="email-hint">The email address for your RSVP confirmation.</p>
+            <p class="field-error" id="email-error" hidden></p>
+          </div>
+          <div class="actions">
+            <button class="button secondary" id="edit-attendance" type="button">Back to attendance</button>
+            <button class="button primary" type="submit">Send RSVP</button>
+          </div>
+          <p class="form-footnote">You can update your response until RSVPs close by verifying your invitation again.</p>
+        </form>
+
+        <div id="confirmation" class="step-panel confirmation" hidden>
+          <div class="confirmation-mark" aria-hidden="true">✓</div>
+          <p id="confirmation-copy"></p>
+          <p class="saved-note" id="saved-note"></p>
+          <a class="button primary full-width" data-main-link href="https://hogan2028.com">Return to our wedding website</a>
+          <button class="button text-button" id="modify-rsvp" type="button">Make a change</button>
+        </div>
+        <noscript><p class="notice">Please enable JavaScript to complete your RSVP.</p></noscript>
+      </div>
+      <div class="card-footer" aria-hidden="true">With love, M &amp; B</div>
+    </section>
+  </main>
+  <footer class="site-footer"><p>Maya &amp; Benjamin <span aria-hidden="true">·</span> <span id="footer-date">May 6, 2028</span></p><p>We can’t wait to celebrate with you.</p></footer>
+</body>
+</html>

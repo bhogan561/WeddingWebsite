@@ -1,0 +1,54 @@
+// State lasts only in this page's memory. No browser storage or URL state.
+export function createState() {
+  return { step: 1, busy: false, closed: false, invitationId: null, attendees: [], email: '', deadline: null, savedAt: null, submission: null };
+}
+
+export function loadInvitation(state, invitation, { preserveDraft = false } = {}) {
+  const draft = state.attendees;
+  const previousEmail = state.email;
+  const previousSubmission = state.submission;
+  const sameInvitation = preserveDraft && state.invitationId === invitation.invitationId &&
+    draft.length === invitation.attendees.length && invitation.attendees.every(a => draft.some(d => d.id === a.id && d.requiresName === a.requiresName));
+  state.invitationId = invitation.invitationId;
+  state.attendees = invitation.attendees.map(attendee => ({
+    id: attendee.id,
+    displayName: attendee.displayName,
+    requiresName: attendee.requiresName,
+    attendance: attendee.response?.attendance ?? '',
+    guestName: attendee.response?.guestName ?? '',
+    dietaryRestrictions: attendee.response?.dietaryRestrictions ?? '',
+  }));
+  state.email = invitation.confirmationEmail ?? '';
+  if (sameInvitation) {
+    state.attendees = state.attendees.map(attendee => {
+      const previous = draft.find(d => d.id === attendee.id);
+      return { ...attendee, attendance: previous.attendance, guestName: previous.guestName, dietaryRestrictions: previous.dietaryRestrictions };
+    });
+    state.email = previousEmail;
+  }
+  state.deadline = invitation.rsvpDeadline;
+  state.closed = invitation.rsvpOpen === false;
+  state.submission = sameInvitation ? previousSubmission : null;
+}
+
+export function rsvpPayload(state) {
+  return {
+    confirmationEmail: state.email.trim(),
+    attendees: state.attendees.map(attendee => ({
+      attendeeId: attendee.id,
+      attendance: attendee.attendance,
+      guestName: attendee.attendance === 'accept' && attendee.requiresName ? attendee.guestName.trim() : null,
+      dietaryRestrictions: attendee.attendance === 'accept' ? attendee.dietaryRestrictions.trim() : '',
+    })),
+  };
+}
+
+// Keep the same key when retrying an identical request after an uncertain network result.
+export function prepareSubmission(state, newId = () => crypto.randomUUID()) {
+  const payload = rsvpPayload(state);
+  const fingerprint = JSON.stringify(payload);
+  if (state.submission?.fingerprint !== fingerprint) {
+    state.submission = { fingerprint, requestId: newId() };
+  }
+  return { ...payload, requestId: state.submission.requestId };
+}
