@@ -67,7 +67,7 @@
         </form>
 
         <form id="attendance-form" class="step-panel" novalidate hidden autocomplete="off">
-          <p id="existing-response-note" class="notice" hidden>Your previous attendance selections are shown. For your privacy, previously saved personal details are not shown. Please reenter your confirmation email and any applicable guest names and dietary restrictions. Leaving dietary restrictions blank replaces previously supplied dietary information.</p>
+          <p id="existing-response-note" class="notice" hidden>Your previous attendance selections are shown. For your privacy, previously saved personal details are not shown. Please reenter your phone number and any applicable guest names and dietary restrictions. Leaving dietary restrictions blank replaces previously supplied dietary information.</p>
           <div id="attendee-fields"></div>
           <div class="actions">
             <button class="button text-button" id="start-over" type="button">Find another invitation</button>
@@ -77,11 +77,11 @@
 
         <form id="review-form" class="step-panel" novalidate hidden autocomplete="off">
           <div id="review-summary" class="review-summary"></div>
-          <div class="field email-field">
-            <label for="email">Confirmation email</label>
-            <input id="email" name="email" type="email" autocomplete="off" inputmode="email" maxlength="254" required aria-describedby="email-hint email-error">
-            <p class="field-hint" id="email-hint">The email address for your RSVP confirmation. Please reenter it when updating a previous RSVP.</p>
-            <p class="field-error" id="email-error" hidden></p>
+          <div class="field phone-field">
+            <label for="phone">Phone number</label>
+            <input id="phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required aria-describedby="phone-hint phone-error">
+            <p class="field-hint" id="phone-hint">In case we need to contact you regarding your RSVP or wedding arrangements.</p>
+            <p class="field-error" id="phone-error" hidden></p>
           </div>
           <div class="actions">
             <button class="button secondary" id="edit-attendance" type="button">Back to attendance</button>

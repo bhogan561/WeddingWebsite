@@ -14,7 +14,7 @@ export function createMockRequest({ delayMs = 220, now = () => Date.now() } = {}
       ...attendee,
       response: attendee.response ? { attendance: attendee.response.attendance } : null,
     })),
-    confirmationEmail: '',
+    contactPhone: '',
     rsvpOpen: invitation.key !== 'closed',
     rsvpDeadline: invitation.key === 'override' ? '2020-01-01T23:59:59Z' : null,
   });
@@ -47,6 +47,7 @@ export function createMockRequest({ delayMs = 220, now = () => Date.now() } = {}
       }
       if (invitation.key === 'failed' && !triggered.has('failed')) { triggered.add('failed'); throw new ApiError('SAVE_FAILED'); }
       if (receipts.has(payload.requestId)) return structuredClone(receipts.get(payload.requestId));
+      if (typeof payload.contactPhone !== 'string' || !/^[0-9]{10}$/.test(payload.contactPhone)) throw new ApiError('INVALID_REQUEST');
       if (!Array.isArray(payload.attendees) || payload.attendees.length !== invitation.attendees.length || new Set(payload.attendees.map(a => a.attendeeId)).size !== invitation.attendees.length || !invitation.attendees.every(a => payload.attendees.some(p => p.attendeeId === a.id && ['accept', 'decline'].includes(p.attendance) && !(a.requiresName && p.attendance === 'accept' && !p.guestName?.trim())))) throw new ApiError('INVALID_REQUEST');
       for (const attendee of invitation.attendees) {
         const answer = payload.attendees.find(p => p.attendeeId === attendee.id);

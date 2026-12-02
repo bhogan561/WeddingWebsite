@@ -2,7 +2,7 @@ import { config } from './config.js';
 import { createApi, mockAllowed } from './api/client.js';
 import { ApiError } from './api/errors.js';
 import { createState, loadInvitation, prepareSubmission } from './state.js';
-import { validateLookup, validateAttendees, validateEmail, limits } from './validation.js';
+import { validateLookup, validateAttendees, validatePhone, formatPhone, limits } from './validation.js';
 
 const $ = id => document.getElementById(id);
 const developmentMode = document.querySelector('meta[name="rsvp-development"]')?.content;
@@ -199,7 +199,8 @@ function renderReview() {
     }
     $('review-summary').append(article);
   });
-  $('email').value = state.email;
+  state.phone = formatPhone(state.phone);
+  $('phone').value = state.phone;
 }
 
 function resetInvitation() {
@@ -207,7 +208,7 @@ function resetInvitation() {
   state = createState();
   reauthenticating = false;
   $('lookup-form').reset();
-  $('email').value = '';
+  $('phone').value = '';
   $('attendee-fields').replaceChildren();
   $('review-summary').replaceChildren();
   $('confirmation-copy').textContent = '';
@@ -250,7 +251,16 @@ $('attendance-form').addEventListener('submit', event => {
 });
 
 for (const id of ['firstName', 'lastName']) $(id).addEventListener('input', () => clearFieldError(id));
-$('email').addEventListener('input', () => { state.email = $('email').value; clearFieldError('email'); });
+$('phone').addEventListener('input', () => { state.phone = $('phone').value; clearFieldError('phone'); });
+// Format complete numbers only after editing ends. Typing, paste, selection and
+// deletion remain native, and incomplete drafts are left exactly as entered.
+$('phone').addEventListener('blur', event => {
+  // Updating the value during a pointer click can move the viewport between
+  // mouse-down and mouse-up. Let submission format after the click completes.
+  if (event.relatedTarget?.matches('#review-form button[type="submit"]')) return;
+  state.phone = formatPhone($('phone').value);
+  $('phone').value = state.phone;
+});
 $('edit-attendance').addEventListener('click', () => { notice(); clearErrors(); showStep(2); enforceDeadline(); });
 $('start-over').addEventListener('click', resetInvitation);
 $('modify-rsvp').addEventListener('click', () => { if (!enforceDeadline()) { notice(); renderAttendees(); showStep(2); } });
@@ -259,7 +269,9 @@ $('review-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (state.busy || enforceDeadline()) return;
   notice();
-  if (showErrors(validateEmail(state.email))) return;
+  if (showErrors(validatePhone(state.phone))) return;
+  state.phone = formatPhone(state.phone);
+  $('phone').value = state.phone;
   // Also revalidate attendance immediately before sending.
   if (Object.keys(validateAttendees(state.attendees)).length) { showStep(2); showErrors(validateAttendees(state.attendees)); return; }
   const payload = prepareSubmission(state);

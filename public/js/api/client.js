@@ -8,7 +8,7 @@ function isInstant(value) {
 function validInvitation(data) {
   return data && typeof data.invitationId === 'string' && data.invitationId.length > 0 &&
     typeof data.rsvpOpen === 'boolean' && (data.rsvpDeadline === null || isInstant(data.rsvpDeadline)) &&
-    (data.confirmationEmail == null || typeof data.confirmationEmail === 'string') &&
+    (data.contactPhone == null || typeof data.contactPhone === 'string') &&
     Array.isArray(data.attendees) && data.attendees.length > 0 && data.attendees.length <= 50 &&
     new Set(data.attendees.map(a => a?.id)).size === data.attendees.length &&
     data.attendees.every(a => a && typeof a.id === 'string' && a.id.length > 0 &&

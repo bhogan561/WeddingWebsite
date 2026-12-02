@@ -31,7 +31,7 @@ Open **http://127.0.0.1:4175**. This serves the same frontend with a “Real RSV
 | `npm run dev:live` | http://127.0.0.1:4175 | Deployed Apps Script API |
 | `npm run preview` after building | http://127.0.0.1:4174 | Deployed Apps Script API, production assets |
 
-The backend currently has **RSVP submissions and confirmation emails intentionally disabled**. Use only backend-approved test invitations for manual lookup/integration testing; the fictional mock names are not live test invitations. Do not attempt live saves or rely on confirmation email delivery while those backend features are disabled. Keep all real guest details, session tokens and request captures out of this public repository and its test artifacts.
+The deployed backend is **temporarily incompatible** with the renamed RSVP Phone spreadsheet header and the new `contactPhone` contract. It will be updated independently. Do not attempt live submissions before that update and separately authorized testing. Use only backend-approved fictional test invitations for manual integration checks; local mock names are not live test invitations. Keep all real guest details, session tokens and request captures out of this public repository and its test artifacts.
 
 For a non-mutating connectivity check, open the live preview's browser console and run:
 
@@ -55,7 +55,7 @@ npm run test:e2e
 
 Or, after installing the browser, run `npm run check` for unit tests, build and browser tests together. Browser tests start and stop their own mock, production and live preview servers on dedicated ports 5173, 5174 and 5175, leaving manual previews undisturbed. These test URLs are centralized in `tests/support/preview-urls.js`. Browser coverage uses Chromium on desktop and an emulated iPhone viewport; physical iOS/Safari validation remains a release requirement.
 
-Automated tests do not contact the deployed API or submit real RSVPs. Browser tests block external network requests and explicitly intercept the configured endpoint with fictional responses when exercising live/production transport. Unit tests use injected request/fetch implementations. These checks cover name-only lookup, ambiguous/unassigned names, privacy omissions, combined response validation, one API request per lookup/re-verification, mode isolation, contract serialization, failed-save recovery and a backend administrative override with a past deadline without modifying guest data or sending email.
+Automated tests do not contact the deployed API or submit real RSVPs. Browser tests block external network requests and explicitly intercept the configured endpoint with fictional responses when exercising live/production transport. Unit tests use injected request/fetch implementations. These checks cover name-only lookup, ambiguous/unassigned names, privacy omissions, combined response validation, one API request per lookup/re-verification, mode isolation, contract serialization, failed-save recovery and a backend administrative override with a past deadline without contacting the production backend or modifying real guest data.
 
 ```sh
 npm run build
@@ -76,7 +76,7 @@ public/
   js/config.js            Public settings and deployed API endpoint
   js/app.js               DOM rendering, focus, navigation, request lifecycle
   js/state.js             In-memory RSVP model and submission payloads
-  js/validation.js        Name, attendance and email validation
+  js/validation.js        Name, attendance and phone validation
   js/api/client.js        Session lifecycle and response shape validation
   js/api/transport.js     Single HTTP transport for the deployed API
   js/api/errors.js        Safe, consistent user-facing error messages
@@ -87,13 +87,15 @@ tests/e2e/                Playwright mobile and desktop workflow tests
 docs/                     API contract, scenarios and release steps
 ```
 
-The app uses native ES modules, HTML forms, and CSS; no bundler or UI framework is required. State is kept in memory and discarded on reload or starting another invitation. The API client alone owns the session token. Tokens, names, email and RSVP answers never enter browser storage or URL parameters. No analytics, external fonts, cookies or service worker are used. Browser history restoration clears the invitation session.
+The app uses native ES modules, HTML forms, and CSS; no bundler or UI framework is required. State is kept in memory and discarded on reload or starting another invitation. The API client alone owns the session token. Tokens, names, phone numbers and RSVP answers never enter browser storage or URL parameters. No analytics, external fonts, cookies or service worker are used. Browser history restoration clears the invitation session.
 
 Attendees come exclusively from the verified invitation. No seats can be added. Each attendee needs an explicit accept/decline response unless one was previously saved. An unnamed accepting guest needs a name. Dietary details are optional for accepting guests. Switching to decline hides those fields and omits stale details from the payload; switching back preserves edits in memory. Review/back navigation preserves entries. Entire invitations may decline.
 
 Invitation lookup sends only first and last names to `verifyInvitation`, which now returns session metadata and the complete nested invitation in API version 1. The centralized client validates both before storing the token and returns the invitation directly. Initial lookup and expired-session re-verification each use one API request; `getInvitation` remains available for an explicit refresh. The old two-request lookup took approximately 9.54 seconds; revised live timing still needs measurement.
 
-Previously saved attendance selections prepopulate. For privacy, the backend does not disclose saved confirmation email, dietary restrictions or actual unnamed guest names. Guests editing an RSVP must reenter those details; leaving dietary restrictions blank replaces previous dietary information. Fresh lookup fields stay empty, and the app never tries to recover undisclosed details from storage or another endpoint. A matched invitation may retain only the current page's draft after session expiry. Name-only lookup is not strong identity verification. There is no autocomplete or searchable guest directory, and internal invitation grouping identifiers are never displayed or requested.
+Previously saved attendance selections prepopulate. For privacy, the backend does not disclose saved phone numbers, dietary restrictions or actual unnamed guest names. Guests editing an RSVP must reenter those details; leaving dietary restrictions blank replaces previous dietary information. Fresh lookup fields stay empty, and the app never tries to recover undisclosed details from storage or another endpoint. A matched invitation may retain only the current page's draft after session expiry. Name-only lookup is not strong identity verification. Name lookup has no autocomplete or searchable guest directory, and internal invitation grouping identifiers are never displayed or requested.
+
+The review page requires one phone number per invitation, including when everyone declines. It uses `type="tel"` and `autocomplete="tel"`. Common US formats such as `6315550123`, `(631) 555-0123`, `631-555-0123`, `631 555 0123` and `+1 631 555 0123` are accepted. An optional country code 1 (with or without +) and dot separators are also supported. Missing/incomplete numbers, letters, invalid lengths, other country codes and extensions are rejected. Valid numbers format as `(XXX) XXX-XXXX` on blur or submission; typing and partial drafts are untouched. Submission sends `contactPhone` as a ten-digit string and uses that normalized value in the retry fingerprint, so formatting-only changes reuse the request ID. Current drafts survive back/review navigation and matched-invitation session recovery. Confirmation is on-screen only after an explicit successful save acknowledgement; no delivery is promised.
 
 The API client and UI block concurrent saves. An unchanged retry retains the same request ID; only an explicit `saved: true` acknowledgement with a valid timestamp and receipt displays confirmation. Backend closure disables submission with neutral assistance messaging that does not assume a deadline passed; deadline and administrative override enforcement stay on the backend. An expired session asks for verification again and restores draft answers only when the reauthorized invitation ID and attendee IDs match.
 
@@ -103,10 +105,10 @@ Frontend validation improves usability only. The backend must authenticate reque
 
 ## Public repository rules
 
-Everything tracked here must be suitable for public access. Mock names, tokens used in tests and `.test` email addresses are explicitly fictional. Never add real guest lists, spreadsheet exports, session tokens, credentials, or backend secrets. Ignore rules reduce accidental additions but are not a substitute for reviewing changes before committing.
+Everything tracked here must be suitable for public access. Mock names, tokens and reserved fictional phone numbers used in tests are explicitly fictional. Never add real guest lists, spreadsheet exports, session tokens, credentials, or backend secrets. Ignore rules reduce accidental additions but are not a substitute for reviewing changes before committing.
 
 `robots.txt` disallows crawling and HTML includes `noindex, nofollow, noarchive`. These discourage search indexing; they provide no access control. The actual guest list must stay behind backend authorization.
 
 ## Before production
 
-Follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Confirm combined lookup response compatibility, privacy omissions and backend readiness, repeat browser checks from the eventual RSVP origin, supply approved wedding artwork/fonts, and configure the custom domain/DNS and GitHub Pages when ready. Backend submissions and emails must be enabled separately before opening RSVPs to guests. No website deployment or DNS modification has been performed.
+Follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Confirm combined lookup response compatibility, privacy omissions and backend readiness, repeat browser checks from the eventual RSVP origin, supply approved wedding artwork/fonts, and configure the custom domain/DNS and GitHub Pages when ready. The separate backend must support `contactPhone` and the RSVP Phone column before opening RSVPs to guests. No website deployment or DNS modification has been performed.

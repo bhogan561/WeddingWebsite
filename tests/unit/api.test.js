@@ -77,7 +77,7 @@ test('combined lookup validates all session metadata before keeping a session', 
 test('malformed nested invitation never retains the new or previous session', async () => {
   for (const nested of [undefined, null, {},
     { ...invitation, invitationId: '' }, { ...invitation, rsvpOpen: undefined },
-    { ...invitation, rsvpDeadline: 'not-a-date' }, { ...invitation, confirmationEmail: 42 },
+    { ...invitation, rsvpDeadline: 'not-a-date' }, { ...invitation, contactPhone: 42 },
     { ...invitation, attendees: [] }, { ...invitation, attendees: [null] },
     { ...invitation, attendees: [...invitation.attendees, ...invitation.attendees] },
     { ...invitation, attendees: [{ ...invitation.attendees[0], requiresName: undefined }] },
@@ -97,8 +97,8 @@ test('malformed nested invitation never retains the new or previous session', as
 });
 
 test('combined response accepts attendance without saved personal details', async () => {
-  for (const confirmationEmail of [undefined, null, '']) {
-    const data = { ...invitation, confirmationEmail, attendees: [
+  for (const contactPhone of [undefined, null, '']) {
+    const data = { ...invitation, contactPhone, attendees: [
       { id: 'fictional-guest', displayName: 'Your guest', requiresName: true, response: { attendance: 'accept' } },
     ] };
     const client = createApiClient(async () => ({ ...session, invitation: data }));

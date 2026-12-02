@@ -1,6 +1,6 @@
 # Frontend API contract · version 1
 
-**Version 1 frontend contract for the separately maintained Google Apps Script backend.** The deployed endpoint is configured in `public/js/config.js`. Manual anonymous POST, redirect, CORS, localhost browser fetch and JSON parsing checks have passed. Combined lookup response compatibility still needs approved integration testing; the health response alone does not verify every RSVP operation. This repository contains frontend code and browser-only fictional mocks. Do not copy private guest data or real tokens into this public document. Backend RSVP submissions and confirmation emails are currently intentionally disabled.
+**Version 1 frontend contract for the separately maintained Google Apps Script backend.** The deployed endpoint is configured in `public/js/config.js`. Manual anonymous POST, redirect, CORS, localhost browser fetch and JSON parsing checks have passed. Combined lookup response compatibility still needs approved integration testing; the health response alone does not verify every RSVP operation. This repository contains frontend code and browser-only fictional mocks. Do not copy private guest data or real tokens into this public document. The deployed backend is temporarily incompatible with the renamed RSVP Phone spreadsheet header and the `contactPhone` contract; it will be updated independently. Live submission compatibility is not yet verified.
 
 ## Centralized transport and integration gate
 
@@ -48,7 +48,7 @@ Expected response:
 { "ok": true, "data": { "service": "wedding-rsvp", "version": 1 } }
 ```
 
-No session token, guest information or submission is needed. Health success confirms service availability, not authenticated RSVP response compatibility or whether submissions/emails are enabled. Automated tests do not call the real health endpoint; see the manual live-preview instructions in the README.
+No session token, guest information or submission is needed. Health success confirms service availability, not authenticated RSVP response compatibility or whether submissions are compatible and enabled. Automated tests do not call the real health endpoint; see the manual live-preview instructions in the README.
 
 ## 1. Find an invitation in one request
 
@@ -75,7 +75,7 @@ Success envelope:
       "invitationId": "fictional-opaque-invitation-id",
       "rsvpOpen": true,
       "rsvpDeadline": null,
-      "confirmationEmail": "",
+      "contactPhone": "",
       "attendees": [
         {
           "id": "fictional-seat-1",
@@ -111,13 +111,13 @@ The `invitation` object above has the same shape as the `data` returned by `getI
 - `attendees` contains the entire authorized invitation membership. Every record is exactly one seat. IDs must be unique nonempty strings, and display names nonempty strings. The frontend accepts 1–50 records as a defensive response-shape limit.
 - `requiresName` is a required boolean set by the backend. Named attendees keep their backend display name. An unnamed seat displays a generic label, such as “Your guest”; the backend does not disclose a previously supplied actual guest name. No attendee-creation or meal-selection operation exists.
 - A missing or `null` `response` means no response yet. Both attendance options remain unselected. An existing response uses `accept` or `decline`, for example `"response": { "attendance": "accept" }`; attendance prepopulates.
-- **Privacy:** previous confirmation emails, dietary restrictions and actual unnamed guest names are intentionally undisclosed. `confirmationEmail` may be empty, null or absent; saved `guestName` and `dietaryRestrictions` may be missing/null. Fresh lookups initialize these personal fields empty. The UI explains that guests editing an RSVP must reenter their confirmation email and any applicable guest names and dietary restrictions. Leaving dietary restrictions blank replaces previously supplied dietary information on submission. An attending unnamed guest still requires a full name.
+- **Privacy:** previous phone numbers, dietary restrictions and actual unnamed guest names are intentionally undisclosed. `contactPhone` may be empty, null or absent; saved `guestName` and `dietaryRestrictions` may be missing/null. Fresh lookups initialize these personal fields empty. The UI explains that guests editing an RSVP must reenter their phone number and any applicable guest names and dietary restrictions. Leaving dietary restrictions blank replaces previously supplied dietary information on submission. An attending unnamed guest still requires a full name.
 - The app does not recover undisclosed details from browser storage or another endpoint. Only answers entered during the current page session survive review/back navigation and matched-invitation session recovery. Reloading or starting another invitation discards them.
 - `rsvpOpen` is required and authoritative. `false` disables submission with “Online RSVPs are currently closed. Please contact Maya and Benjamin if you need assistance.” Closure does not imply that a deadline passed. A non-null `rsvpDeadline` must be a timezone-qualified instant and is informational. The frontend deadline setting stays `null`; `rsvpOpen: true` is honored even with a past deadline to support the backend administrative override. Save-time `RSVP_CLOSED` also disables submission.
 
 ## 3. Submit the complete invitation response
 
-The `submitRsvp` request and response contract is unchanged. The API version remains **1** for every action.
+The invitation contact field and submission request now use `contactPhone`. All other actions and response structures remain unchanged, including the save acknowledgement. The API version remains **1** for every action.
 
 Request:
 
@@ -127,7 +127,7 @@ Request:
   "action": "submitRsvp",
   "sessionToken": "fictional-opaque-session-token",
   "requestId": "fictional-unique-uuid",
-  "confirmationEmail": "wren@example.test",
+  "contactPhone": "6315550123",
   "attendees": [
     {
       "attendeeId": "fictional-seat-1",
@@ -145,6 +145,10 @@ Request:
 }
 ```
 
+Phone collection is invitation-wide and required whether attendees accept or decline. The helper text is: "In case we need to contact you regarding your RSVP or wedding arrangements." `normalizePhone` validates the entire string before removing formatting. It accepts ten US digits, paired area-code parentheses, spaces, hyphens or dots between groups, and an optional country code 1 (with or without +). Examples `6315550123`, `(631) 555-0123`, `631-555-0123`, `631 555 0123` and `+1 631 555 0123` all submit `"contactPhone": "6315550123"`. Missing values, incomplete or extra digits, letters, unsupported country codes, extensions and malformed parentheses are rejected. Phone numbers are never converted to integers.
+
+Formatting occurs after editing (on blur or submission) or when revisiting review: valid values display as `(XXX) XXX-XXXX`; incomplete/invalid values remain unchanged for editing. The normalized number participates in the submission fingerprint, so equivalent formats reuse the same request ID. Current drafts remain in memory during navigation and are restored after expiry only when the existing invitation membership checks match. Phone numbers never enter browser storage, cookies or URL parameters. The input uses `type="tel"` and `autocomplete="tel"` for mobile entry.
+
 Success `data`, **only after all responses have been durably saved**:
 
 ```json
@@ -155,14 +159,14 @@ Success `data`, **only after all responses have been durably saved**:
 }
 ```
 
-The UI requires `saved: true`, a valid `savedAt` instant and nonempty receipt before showing success. It does not claim that email was delivered. Confirmation-email delivery semantics and any messaging must be coordinated separately.
+The UI requires `saved: true`, a valid `savedAt` instant and nonempty receipt before showing success. Confirmation is on-screen only after this acknowledgement; it makes no delivery promises and introduces no messaging service.
 
 The backend must:
 
 1. Authenticate the token and enforce expiry and the RSVP deadline again at save time.
 2. Require exactly the invitation's authorized attendee IDs once each: reject additions, omissions, duplicates and other invitations' IDs.
 3. Require `accept` or `decline` for every attendee. Require a guest name only for a `requiresName` attendee accepting. Never trust client-provided display names or authorization flags.
-4. Validate email and text lengths. Proposed frontend limits are 120 characters for names, 1,000 for dietary details, and 254 for email; frontend validation is not a security boundary. Normalize/safely store content, including protection against spreadsheet formula injection in the separately maintained backend.
+4. Require one `contactPhone` per invitation, even when every attendee declines. Validate it as a ten-digit US phone string and save it in the existing RSVP Phone column. Frontend text limits are 120 characters for names and 1,000 for dietary details; frontend validation is not a security boundary. Normalize/safely store content, including protection against spreadsheet formula injection in the separately maintained backend.
 5. Apply the complete invitation change consistently. Do not acknowledge partial writes as saved. Existing responses may be replaced by authorized guests until closure. Define concurrency handling for simultaneous family sessions; this draft proposes last successful complete save wins, to be confirmed.
 6. Deduplicate a retried `requestId`, scoped to the invitation, and return the original successful receipt for an identical request. Reject reuse with a different payload. A browser timeout does not prove that the write failed. The frontend keeps the ID while retrying an unchanged payload; edits get a new UUID. Idempotency retention and atomicity must be implemented and agreed separately.
 
@@ -184,4 +188,4 @@ Local transport errors are `NETWORK`, `TIMEOUT`, `NOT_CONFIGURED`, and `INVALID_
 
 ## Outstanding coordination
 
-Transport availability from localhost is manually confirmed. Validate combined verification/session/invitation shapes and one-request lookup/re-verification against this contract using approved test invitations, including `expiresAt`, stable `invitationId`, authorized attendee records, `rsvpOpen` and nullable/timezone-qualified `rsvpDeadline`. Unknown backend error codes currently become a generic service error; coordinate any additional disabled-submission code before release. Confirm privacy omissions, token lifetime, normalized name matching (including ambiguous and unassigned cases), backend deadline/override behavior, field limits, idempotency retention, concurrent updates, rate limits, email behavior and consistent save acknowledgements. Do not exercise real saves while backend submissions/emails are intentionally disabled. Repeat origin-specific browser checks before deployment. No production spreadsheet access is needed to develop this frontend.
+Transport availability from localhost is manually confirmed. Validate combined verification/session/invitation shapes and one-request lookup/re-verification against this contract using approved test invitations, including `expiresAt`, stable `invitationId`, authorized attendee records, `rsvpOpen` and nullable/timezone-qualified `rsvpDeadline`. Unknown backend error codes currently become a generic service error; coordinate any additional disabled-submission code before release. Confirm privacy omissions, token lifetime, normalized name matching (including ambiguous and unassigned cases), backend deadline/override behavior, field limits, idempotency retention, concurrent updates, rate limits, normalized phone persistence and consistent save acknowledgements. The separately maintained backend must be updated for the renamed RSVP Phone column and `contactPhone` before live submission testing. Use only separately authorized dedicated fictional test invitations; do not submit real RSVPs. Repeat origin-specific browser checks before deployment. No production spreadsheet access is needed to develop this frontend.

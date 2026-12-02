@@ -1,4 +1,4 @@
-export const limits = Object.freeze({ name: 120, dietary: 1000, email: 254 });
+export const limits = Object.freeze({ name: 120, dietary: 1000 });
 
 export function validateLookup({ firstName, lastName }) {
   const errors = {};
@@ -26,7 +26,20 @@ export function validateAttendees(attendees) {
   return errors;
 }
 
-export function validateEmail(email) {
-  return typeof email === 'string' && email.length <= limits.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-    ? {} : { email: 'Please enter a valid email address for your RSVP confirmation.' };
+// Validate the whole input before removing formatting; never discard letters or
+// extra digits to turn an invalid number into a valid one. Keep numbers as strings.
+export function normalizePhone(value) {
+  if (typeof value !== 'string' || !/^(?:\+?1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}$/.test(value.trim())) return null;
+  const digits = value.replace(/\D/g, '');
+  return digits.length === 11 ? digits.slice(1) : digits;
+}
+
+export function formatPhone(value) {
+  const digits = normalizePhone(value);
+  return digits ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` : value;
+}
+
+export function validatePhone(phone) {
+  return normalizePhone(phone) !== null
+    ? {} : { phone: 'Please enter a valid 10-digit US phone number, including the area code.' };
 }
