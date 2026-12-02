@@ -1,8 +1,8 @@
 # Maya & Benjamin · Wedding RSVP
 
-Frontend-only RSVP for **Maya Marangoni and Benjamin Hogan**, May 6, 2028. The independent Canva wedding website remains at https://hogan2028.com. This frontend is intended for https://rsvp.hogan2028.com on GitHub Pages, but **has not been deployed**.
+Frontend-only RSVP for **Maya Marangoni and Benjamin Hogan**, May 6, 2028. The independent Canva wedding website remains at https://hogan2028.com. The production RSVP URL is https://rsvp.hogan2028.com, hosted through GitHub Pages in `bhogan561/WeddingWebsite`. Deployment is authorized; the project owner has confirmed successful manual live frontend/backend integration testing.
 
-The deployed Google Apps Script endpoint is configured in `public/js/config.js`. The backend is developed and deployed separately; no Apps Script source, clasp configuration, database, proxy or deployment workflow belongs in this repository. The frontend has not been deployed.
+The deployed Google Apps Script endpoint is configured in `public/js/config.js`. The backend is developed and deployed separately; no Apps Script source, clasp configuration, database, proxy or backend deployment workflow belongs in this repository. The frontend deployment workflow is `.github/workflows/deploy.yml`.
 
 ## Local development
 
@@ -31,7 +31,7 @@ Open **http://127.0.0.1:4175**. This serves the same frontend with a “Real RSV
 | `npm run dev:live` | http://127.0.0.1:4175 | Deployed Apps Script API |
 | `npm run preview` after building | http://127.0.0.1:4174 | Deployed Apps Script API, production assets |
 
-The deployed backend is **temporarily incompatible** with the renamed RSVP Phone spreadsheet header and the new `contactPhone` contract. It will be updated independently. Do not attempt live submissions before that update and separately authorized testing. Use only backend-approved fictional test invitations for manual integration checks; local mock names are not live test invitations. Keep all real guest details, session tokens and request captures out of this public repository and its test artifacts.
+Manual live integration of the current frontend and separately deployed backend has passed, including the `contactPhone` contract and RSVP Phone column. Use only backend-approved fictional test invitations for any further manual integration checks; local mock names are not live test invitations. Automated checks continue to intercept the API and must never submit real RSVPs. Keep all real guest details, session tokens and request captures out of this public repository and its test artifacts.
 
 For a non-mutating connectivity check, open the live preview's browser console and run:
 
@@ -42,7 +42,7 @@ const request = createTransport({ endpoint: config.apiEndpoint, timeoutMs: confi
 await request('health'); // Expected: { service: 'wedding-rsvp', version: 1 }
 ```
 
-The endpoint has passed manual anonymous POST, 302 redirect, CORS, localhost browser fetch and JSON parsing checks. That confirms transport availability; combined lookup response compatibility still needs approved manual testing. The frontend's `rsvpDeadline` setting stays `null`. The backend's `rsvpOpen` flag and `RSVP_CLOSED` errors decide whether responses are permitted, including any administrative override. A returned deadline is displayed for information and never overrides `rsvpOpen: true` based on the browser clock.
+The endpoint has passed manual anonymous POST, 302 redirect, CORS, localhost browser fetch and JSON parsing checks. The current frontend/backend contract has also passed manual live integration. Repeat production-origin browser checks after the initial Pages deployment and after future contract or endpoint changes. The frontend's `rsvpDeadline` setting stays `null`. The backend's `rsvpOpen` flag and `RSVP_CLOSED` errors decide whether responses are permitted, including any administrative override. A returned deadline is displayed for information and never overrides `rsvpOpen: true` based on the browser clock.
 
 ## Tests and production preview
 
@@ -64,11 +64,12 @@ npm run preview
 
 Open **http://127.0.0.1:4174** to inspect the production output. It uses the configured real API and never falls back to fictional data. The live-testing restrictions above also apply to this preview. If the endpoint is removed, the frontend displays “Online RSVPs aren’t available just yet” and disables invitation lookup.
 
-`dist/` is generated from an explicit file allowlist. It contains only the frontend and `.nojekyll`, excludes mocks/tests/docs/tooling, and rejects a development marker in source HTML. Use this output for eventual hosting. No command here publishes anything.
+`dist/` is generated from an explicit file allowlist. It contains only the frontend and `.nojekyll`, excludes mocks/tests/docs/tooling, and rejects a development marker in source HTML. The deployment workflow uploads only this directory as the Pages artifact, including `.nojekyll`. Local build and preview commands do not publish anything; pushes to `main` and manual workflow runs do.
 
 ## Structure and architecture
 
 ```text
+.github/workflows/deploy.yml  Test, build and deploy the static Pages artifact
 public/
   index.html              Semantic form steps and metadata
   css/styles.css          Responsive theme and design tokens
@@ -109,6 +110,12 @@ Everything tracked here must be suitable for public access. Mock names, tokens a
 
 `robots.txt` disallows crawling and HTML includes `noindex, nofollow, noarchive`. These discourage search indexing; they provide no access control. The actual guest list must stay behind backend authorization.
 
-## Before production
+## Production deployment
 
-Follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Confirm combined lookup response compatibility, privacy omissions and backend readiness, repeat browser checks from the eventual RSVP origin, supply approved wedding artwork/fonts, and configure the custom domain/DNS and GitHub Pages when ready. The separate backend must support `contactPhone` and the RSVP Phone column before opening RSVPs to guests. No website deployment or DNS modification has been performed.
+[Deploy RSVP to GitHub Pages](.github/workflows/deploy.yml) runs automatically on every push to `main`. It uses Ubuntu and Node.js 22, installs locked dependencies with `npm ci`, installs Chromium and its system dependencies, and runs `npm run check`. Only a successful check can configure Pages and upload `dist/`; a dependent deployment job publishes that artifact to the `github-pages` environment. Deployments do not overlap, and active deployments finish before another starts. The build job has read-only repository/Pages permissions; only the deployment job receives `pages: write` and `id-token: write`. No personal access token or backend secret is required.
+
+For a manual deployment, open the repository's **Actions** tab, select **Deploy RSVP to GitHub Pages**, choose **Run workflow**, and select **main**. Manual runs from other branches are skipped. The workflow must first exist on the default branch. Committing and pushing this workflow to `main` triggers the first automatic run once repository settings are ready.
+
+In [repository Pages settings](https://github.com/bhogan561/WeddingWebsite/settings/pages), select **GitHub Actions** as the publishing source and save **rsvp.hogan2028.com** as the custom domain. The DNS administrator should configure only `CNAME rsvp -> bhogan561.github.io`, then enable **Enforce HTTPS** after GitHub provisions the certificate. A repository `CNAME` file is not required for this custom Actions workflow. The apex domain and Canva website remain independent.
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for setup, troubleshooting and rollback. If checks fail, inspect the failing Actions step; deployment is blocked. If Pages configuration or deployment fails, confirm the publishing source, allowed official actions, permissions and environment rules. DNS/certificate problems require checking the custom domain and the single `rsvp` DNS record. After the first deployment, verify the production URL, mobile layout, security metadata and API transport with an approved fictional test invitation. Deployment success alone does not prove the custom domain is ready.
