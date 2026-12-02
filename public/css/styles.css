@@ -71,7 +71,6 @@ input:hover, textarea:hover { border-color: var(--lavender); }
 input:focus, textarea:focus { border-color: var(--lavender-dark); }
 textarea { resize: vertical; min-height: 100px; }
 input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--error); }
-#pin { max-width: 11rem; letter-spacing: .4em; }
 .field-hint, .field-error { font-size: .875rem; margin: .5rem 0 0; line-height: 1.5; }
 .field-hint { color: var(--muted); }
 .field-error { color: var(--error); }

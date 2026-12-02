@@ -37,11 +37,13 @@ export function createApiClient(request, now = () => Date.now()) {
     clearSession,
     async verifyInvitation(credentials) {
       clearSession();
-      const data = await request('verifyInvitation', credentials);
-      if (typeof data.sessionToken !== 'string' || !data.sessionToken || !isInstant(data.expiresAt) || Date.parse(data.expiresAt) <= now()) {
+      const { firstName, lastName } = credentials;
+      const data = await request('verifyInvitation', { firstName, lastName });
+      if (!data || typeof data.sessionToken !== 'string' || !data.sessionToken.trim() || !isInstant(data.expiresAt) || Date.parse(data.expiresAt) <= now() || !validInvitation(data.invitation)) {
         throw new ApiError('INVALID_RESPONSE');
       }
       session = { token: data.sessionToken, expiresAt: data.expiresAt };
+      return data.invitation;
     },
     async getInvitation() {
       const data = await authorized('getInvitation');

@@ -1,6 +1,6 @@
 // State lasts only in this page's memory. No browser storage or URL state.
 export function createState() {
-  return { step: 1, busy: false, closed: false, invitationId: null, attendees: [], email: '', deadline: null, savedAt: null, submission: null };
+  return { step: 1, busy: false, closed: false, invitationId: null, attendees: [], email: '', hasExistingResponse: false, deadline: null, savedAt: null, submission: null };
 }
 
 export function loadInvitation(state, invitation, { preserveDraft = false } = {}) {
@@ -10,15 +10,18 @@ export function loadInvitation(state, invitation, { preserveDraft = false } = {}
   const sameInvitation = preserveDraft && state.invitationId === invitation.invitationId &&
     draft.length === invitation.attendees.length && invitation.attendees.every(a => draft.some(d => d.id === a.id && d.requiresName === a.requiresName));
   state.invitationId = invitation.invitationId;
+  state.hasExistingResponse = invitation.attendees.some(attendee => attendee.response != null);
   state.attendees = invitation.attendees.map(attendee => ({
     id: attendee.id,
     displayName: attendee.displayName,
     requiresName: attendee.requiresName,
     attendance: attendee.response?.attendance ?? '',
-    guestName: attendee.response?.guestName ?? '',
-    dietaryRestrictions: attendee.response?.dietaryRestrictions ?? '',
+    guestName: '',
+    dietaryRestrictions: '',
   }));
-  state.email = invitation.confirmationEmail ?? '';
+  // Saved personal details are intentionally undisclosed. Only this page's
+  // current draft may be restored after re-verifying the same invitation.
+  state.email = '';
   if (sameInvitation) {
     state.attendees = state.attendees.map(attendee => {
       const previous = draft.find(d => d.id === attendee.id);

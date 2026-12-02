@@ -1,4 +1,4 @@
-// All settings here are public. Never put guest data, PINs or secrets in this file.
+// All settings here are public. Never put guest data or secrets in this file.
 export const config = Object.freeze({
   couple: 'Maya & Benjamin',
   fullNames: 'Maya Marangoni & Benjamin Hogan',

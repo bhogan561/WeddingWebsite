@@ -6,6 +6,8 @@ import { ApiError } from '../../public/js/api/errors.js';
 
 const session = { sessionToken: 'fictional-token', expiresAt: '2099-01-01T00:00:00Z' };
 const invitation = { invitationId: 'fictional-invitation', rsvpOpen: true, rsvpDeadline: null, attendees: [{ id: 'a', displayName: 'Avery', requiresName: false }] };
+const verified = { ...session, invitation };
+const lookup = { firstName: 'Avery', lastName: 'Willow' };
 const matches = code => error => error instanceof ApiError && error.code === code;
 
 test('transport uses a simple POST with secrets only in the body and follows redirects', async () => {
@@ -44,18 +46,69 @@ test('missing or unsafe endpoint never makes a network call', async () => {
 test('token remains internal, is attached to authorized calls, and expires', async () => {
   let now = Date.parse('2028-01-01');
   const calls = [];
-  const client = createApiClient(async (action, payload) => { calls.push({ action, payload }); return action === 'verifyInvitation' ? session : invitation; }, () => now);
+  const client = createApiClient(async (action, payload) => { calls.push({ action, payload }); return action === 'verifyInvitation' ? verified : invitation; }, () => now);
   await assert.rejects(client.getInvitation(), matches('SESSION_EXPIRED'));
-  assert.equal(await client.verifyInvitation({ firstName: 'Avery', lastName: 'Willow', pin: '0042' }), undefined);
+  assert.deepEqual(await client.verifyInvitation({ firstName: 'Avery', lastName: 'Willow' }), invitation);
+  assert.deepEqual(calls, [{ action: 'verifyInvitation', payload: { firstName: 'Avery', lastName: 'Willow' } }]);
+  // A refresh remains available, but is only requested explicitly.
   await client.getInvitation();
   assert.equal(calls[1].payload.sessionToken, session.sessionToken);
   now = Date.parse(session.expiresAt);
   await assert.rejects(client.getInvitation(), matches('SESSION_EXPIRED'));
 });
+
+test('combined lookup validates all session metadata before keeping a session', async () => {
+  const now = Date.parse('2028-01-01T00:00:00Z');
+  for (const malformed of [null, undefined, {},
+    { ...verified, sessionToken: null }, { ...verified, sessionToken: '' }, { ...verified, sessionToken: ' ' },
+    { ...verified, expiresAt: 'invalid' }, { ...verified, expiresAt: '2099-01-01T00:00:00' },
+    { ...verified, expiresAt: '2028-01-01T00:00:00Z' }, { ...verified, expiresAt: '2027-01-01T00:00:00Z' },
+  ]) {
+    let data = verified;
+    const client = createApiClient(async () => data, () => now);
+    await client.verifyInvitation(lookup);
+    data = malformed;
+    await assert.rejects(client.verifyInvitation(lookup), matches('INVALID_RESPONSE'));
+    await assert.rejects(client.getInvitation(), matches('SESSION_EXPIRED'));
+    await assert.rejects(client.submitRsvp({}), matches('SESSION_EXPIRED'));
+  }
+});
+
+test('malformed nested invitation never retains the new or previous session', async () => {
+  for (const nested of [undefined, null, {},
+    { ...invitation, invitationId: '' }, { ...invitation, rsvpOpen: undefined },
+    { ...invitation, rsvpDeadline: 'not-a-date' }, { ...invitation, confirmationEmail: 42 },
+    { ...invitation, attendees: [] }, { ...invitation, attendees: [null] },
+    { ...invitation, attendees: [...invitation.attendees, ...invitation.attendees] },
+    { ...invitation, attendees: [{ ...invitation.attendees[0], requiresName: undefined }] },
+    { ...invitation, attendees: [{ ...invitation.attendees[0], response: { attendance: 'maybe' } }] },
+    { ...invitation, attendees: [{ ...invitation.attendees[0], response: { attendance: 'accept', dietaryRestrictions: 42 } }] },
+  ]) {
+    const calls = [];
+    let data = verified;
+    const client = createApiClient(async (action) => { calls.push(action); return data; });
+    await client.verifyInvitation(lookup);
+    data = { ...session, invitation: nested };
+    await assert.rejects(client.verifyInvitation(lookup), matches('INVALID_RESPONSE'));
+    await assert.rejects(client.getInvitation(), matches('SESSION_EXPIRED'));
+    await assert.rejects(client.submitRsvp({}), matches('SESSION_EXPIRED'));
+    assert.deepEqual(calls, ['verifyInvitation', 'verifyInvitation']);
+  }
+});
+
+test('combined response accepts attendance without saved personal details', async () => {
+  for (const confirmationEmail of [undefined, null, '']) {
+    const data = { ...invitation, confirmationEmail, attendees: [
+      { id: 'fictional-guest', displayName: 'Your guest', requiresName: true, response: { attendance: 'accept' } },
+    ] };
+    const client = createApiClient(async () => ({ ...session, invitation: data }));
+    assert.deepEqual(await client.verifyInvitation(lookup), data);
+  }
+});
 test('client rejects malformed authorized seats and invalid save confirmations', async () => {
   let data = { ...invitation, attendees: [...invitation.attendees, ...invitation.attendees] };
-  const client = createApiClient(async action => action === 'verifyInvitation' ? session : data);
-  await client.verifyInvitation({});
+  const client = createApiClient(async action => action === 'verifyInvitation' ? verified : data);
+  await client.verifyInvitation(lookup);
   await assert.rejects(client.getInvitation(), matches('INVALID_RESPONSE'));
   data = { saved: false };
   await assert.rejects(client.submitRsvp({}), matches('SAVE_FAILED'));
@@ -66,12 +119,12 @@ test('backend expiry clears the session and duplicate in-flight saves are blocke
   let release;
   let submitCalls = 0;
   const client = createApiClient(async action => {
-    if (action === 'verifyInvitation') return session;
+    if (action === 'verifyInvitation') return verified;
     if (action === 'getInvitation') throw new ApiError('SESSION_EXPIRED');
     submitCalls++;
     return new Promise(resolve => { release = resolve; });
   });
-  await client.verifyInvitation({});
+  await client.verifyInvitation(lookup);
   const saving = client.submitRsvp({});
   await assert.rejects(client.submitRsvp({}), matches('INVALID_REQUEST'));
   assert.equal(submitCalls, 1);
@@ -85,5 +138,5 @@ test('mock activation requires BOTH an exact loopback hostname and a server-only
   assert.equal(mockAllowed('localhost', false), false);
   assert.equal(mockAllowed('127.0.0.1', true), true);
   const client = await createApi({ apiEndpoint: '', requestTimeoutMs: 5 }, { hostname: 'rsvp.hogan2028.com', developmentMarker: true });
-  await assert.rejects(client.verifyInvitation({}), matches('NOT_CONFIGURED'));
+  await assert.rejects(client.verifyInvitation(lookup), matches('NOT_CONFIGURED'));
 });

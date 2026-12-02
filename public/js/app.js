@@ -14,7 +14,7 @@ let api;
 let reauthenticating = false;
 let validationNotice = false;
 const stepContent = [
-  ['A little note of reply', 'Find your invitation', 'Enter your name as it appears on your invitation, along with your four-digit invitation PIN.'],
+  ['A little note of reply', 'Find your invitation', 'Enter your first and last name as they appear on your invitation.'],
   ['Your invitation', 'Will you join us?', 'Please reply for every guest on your invitation. We look forward to celebrating together.'],
   ['One last look', 'Review your RSVP', 'Take a moment to check everyone’s details, then send your reply.'],
   ['With heartfelt thanks', 'Your RSVP is saved', 'Thank you for being part of our next chapter.'],
@@ -110,7 +110,6 @@ function handleError(error) {
   const safeError = error instanceof ApiError ? error : new ApiError('SERVER_ERROR');
   if (safeError.code === 'SESSION_EXPIRED') {
     reauthenticating = true;
-    $('pin').value = '';
     showStep(1);
   }
   if (safeError.code === 'RSVP_CLOSED') state.closed = true;
@@ -142,6 +141,7 @@ function makeTextField(index, property, label, hint, multiline = false) {
 }
 
 function renderAttendees() {
+  $('existing-response-note').hidden = !state.hasExistingResponse;
   $('attendee-fields').replaceChildren();
   state.attendees.forEach((attendee, index) => {
     const fieldset = element('fieldset', 'attendee');
@@ -179,7 +179,7 @@ function renderAttendees() {
     error.hidden = true;
     choices.append(error);
     if (attendee.requiresName) acceptedFields.append(makeTextField(index, 'guestName', 'Guest’s full name (required)', 'Please tell us the name of the guest joining you.'));
-    acceptedFields.append(makeTextField(index, 'dietaryRestrictions', 'Dietary restrictions or allergies (optional)', 'Share anything we should know to help you celebrate comfortably.', true));
+    acceptedFields.append(makeTextField(index, 'dietaryRestrictions', 'Dietary restrictions or allergies (optional)', 'Please enter any dietary needs again when updating your RSVP. Leaving this blank replaces previously supplied dietary information.', true));
     fieldset.append(choices, acceptedFields);
     $('attendee-fields').append(fieldset);
   });
@@ -224,14 +224,11 @@ $('lookup-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (!api || state.busy || enforceDeadline()) return;
   notice();
-  const credentials = { firstName: $('firstName').value.trim(), lastName: $('lastName').value.trim(), pin: $('pin').value };
+  const credentials = { firstName: $('firstName').value.trim(), lastName: $('lastName').value.trim() };
   if (showErrors(validateLookup(credentials))) return;
   setBusy(true, 'Finding your invitation…');
-  $('pin').value = '';
   try {
-    await api.verifyInvitation(credentials);
-    credentials.pin = ''; // Do not retain a PIN for the remainder of this session.
-    const invitation = await api.getInvitation();
+    const invitation = await api.verifyInvitation(credentials);
     loadInvitation(state, invitation, { preserveDraft: reauthenticating });
     reauthenticating = false;
     $('lookup-form').reset();
@@ -240,7 +237,7 @@ $('lookup-form').addEventListener('submit', async event => {
     showStep(2);
     enforceDeadline();
   } catch (error) { handleError(error); }
-  finally { credentials.pin = ''; setBusy(false); }
+  finally { setBusy(false); }
 });
 
 $('attendance-form').addEventListener('submit', event => {
@@ -252,7 +249,7 @@ $('attendance-form').addEventListener('submit', event => {
   showStep(3);
 });
 
-for (const id of ['firstName', 'lastName', 'pin']) $(id).addEventListener('input', () => clearFieldError(id));
+for (const id of ['firstName', 'lastName']) $(id).addEventListener('input', () => clearFieldError(id));
 $('email').addEventListener('input', () => { state.email = $('email').value; clearFieldError('email'); });
 $('edit-attendance').addEventListener('click', () => { notice(); clearErrors(); showStep(2); enforceDeadline(); });
 $('start-over').addEventListener('click', resetInvitation);

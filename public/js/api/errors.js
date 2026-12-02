@@ -1,7 +1,7 @@
 const messages = {
-  INVALID_INVITATION: 'We couldn’t find a matching invitation. Please check your name and invitation PIN and try again.',
+  INVALID_INVITATION: 'We couldn’t find a matching invitation. Please check your first and last name or contact Maya and Benjamin for assistance.',
   SESSION_EXPIRED: 'Your invitation session has expired. Please verify your invitation again to continue.',
-  RSVP_CLOSED: 'The RSVP deadline has passed and online responses are now closed. Please contact Maya and Benjamin directly.',
+  RSVP_CLOSED: 'Online RSVPs are currently closed. Please contact Maya and Benjamin if you need assistance.',
   NETWORK: 'We couldn’t reach the RSVP service. Please check your connection and try again.',
   TIMEOUT: 'The RSVP service took too long to reply. Your response may not have been saved. Please try again.',
   SAVE_FAILED: 'We couldn’t confirm that your RSVP was saved. Your answers are still here. Please try again.',

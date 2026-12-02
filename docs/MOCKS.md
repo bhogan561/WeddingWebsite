@@ -1,30 +1,35 @@
 # Fictional local invitations
 
-Use only with `npm run dev` at http://127.0.0.1:4173. **All names, PINs and responses below are fabricated public test fixtures.** No real guest data is present. Match names without regard to capitalization; PINs are exact strings. Reload resets everything.
+Use only with `npm run dev` at http://127.0.0.1:4173 (localhost port 4173). **All names and responses below are fabricated public test fixtures.** No real guest data is present. Lookup requires only first and last names, ignores capitalization and surrounding whitespace, and returns the complete invitation in the single verification response. Any named member can find their invitation. Reload resets everything.
 
-| Scenario | First name | Last name | Fictional PIN | Expected behavior |
-| --- | --- | --- | --- | --- |
-| 1. Individual | Avery | Willow | `1042` | One named attendee, initially unanswered |
-| 2. Named couple | Rowan | Meadow | `2846` | Rowan and Quinn, two independent responses |
-| 3. Unnamed guest | Jules | Brook | `3601` | Jules plus one authorized unnamed attendee; full name required only when accepting |
-| 4. Family | Morgan | Fern | `4720` | Morgan, Casey, Riley and Robin, four named seats |
-| 5. Existing response | Sage | Clover | `5839` | Both accepting, guest River Clover, dietary details and `sage@example.test` prepopulated; edit, save and verify again without reloading to retrieve changes |
-| 6. Invalid lookup | Nobody | Fictional | `9999` | Friendly mismatch message; any wrong name/PIN combination also fails |
-| 7. Expired session | Ellis | Grove | `6948` | First save returns session expiry; verify again to restore the authorized draft and successfully save |
-| 8. Closed deadline | Remy | Vale | `7057` | Backend reports RSVPs closed; response submission stays disabled |
-| 9. Network failure | Arden | Lake | `8166` | Lookup fails with a connection message; other invitations still work |
-| 10. Failed submission | Finley | Reed | `9275` | First save fails, answers remain, retry succeeds |
-| 11. Leading zeros | Wren | Ash | `0042` | Exact four-character PIN works; numeric `42` is invalid |
-| 12. Entire invitation declining | Blair | Moss | `1384` | Choose decline for Blair and Drew, then review and save; all other invitations can also decline |
-| Extra: closes during save | Sky | Elm | `2493` | Lookup succeeds; save returns `RSVP_CLOSED`, never a success confirmation |
+| Scenario | First name | Last name | Expected behavior |
+| --- | --- | --- | --- |
+| Individual | Avery | Willow | One named attendee, initially unanswered; also try `avery` / `WILLOW` |
+| Named couple | Rowan or Quinn | Meadow | Rowan and Quinn, two independent responses |
+| Unnamed guest | Jules | Brook | Jules plus one authorized unnamed attendee; full name required when accepting |
+| Family | Morgan | Fern | Morgan, Casey, Riley and Robin, four named seats |
+| Previously submitted RSVP | Sage | Clover | Both accepting; email, dietary details and actual guest name remain blank. Reenter applicable details to submit; blank dietary fields replace earlier information |
+| Incorrect name | Nobody | Fictional | Friendly message asking guest to check their name or contact Maya and Benjamin |
+| Ambiguous name | Alex | Orchard | Same generic `INVALID_INVITATION` message; multiple matching invitations are not disclosed |
+| Unassigned invitation | Taylor | Pine | Same generic `INVALID_INVITATION` message; no authorized invitation |
+| Expired session | Ellis | Grove | First save returns session expiry; one verification request restores the authorized current draft and permits a mock save |
+| Closed RSVPs | Remy | Vale | `rsvpOpen: false` with no deadline; neutral closure message, submission disabled |
+| Administrative override | Wren | Ash | `rsvpOpen: true` with a past deadline; submissions remain allowed |
+| Network failure | Arden | Lake | Lookup fails with a connection message; other invitations still work |
+| Failed submission | Finley | Reed | First save fails, answers remain, unchanged retry succeeds |
+| Entire invitation declining | Blair | Moss | Blair and Drew can both decline; all other invitations can also decline |
+| Closes during save | Sky | Elm | Lookup succeeds; save returns `RSVP_CLOSED`, never a success confirmation |
 
-All mocks use the same client/session boundary as the future real transport. They simulate a short delay and keep sessions, fictional updates and receipts exclusively in the page's memory. They are browser modules, not a backend service and not a backend implementation template.
+Mocks use the same client/session boundary as the deployed transport. They simulate a short delay and keep sessions, fictional attendance updates and receipts exclusively in page memory. Lookup never returns previously entered email, dietary details or actual unnamed guest names, including after a mock save. Only the current page's draft can survive review/back navigation or re-verification of the same invitation. No guest data or session token enters browser storage. These are browser modules, not a backend service or backend implementation template.
+
+The automated suite covers these scenarios plus malformed session metadata and nested invitations, successful and failed submissions, idempotent retries, production exclusion of fictional fixtures, and exactly one API request for both initial lookup and expired-session re-verification through intercepted live transport. All deployed-endpoint calls in browser tests are intercepted with fictional responses; external network traffic is blocked.
 
 Manual checks worth repeating when the design changes:
 
-1. Use only the keyboard to find an invitation, choose all responses, review, correct and save.
-2. Accept the unnamed guest without a name; confirm the error points to that field. Decline the same guest and confirm no name is required.
-3. Enter angle brackets in a name or dietary field; confirm review displays literal text.
-4. Trigger a failed save and confirm success remains hidden. Retry without changing answers.
-5. Try 320 px, tablet and desktop widths, increased text size and reduced motion.
-6. Build and run production preview. Confirm `?mock=true` does nothing, development modules return 404, and the unconfigured API message appears.
+1. Use only the keyboard to find an invitation, choose all responses, review, correct and save in mock mode.
+2. Accept an unnamed guest without a name; confirm the error points to that field. Decline the same guest and confirm no name is required.
+3. Look up Sage Clover. Confirm attendance prepopulates, personal fields are blank, and the reentry and dietary replacement guidance is visible.
+4. Enter angle brackets in a name or dietary field; confirm review displays literal text.
+5. Trigger a failed save and retry without changing answers. Trigger expiry and reenter the same name; confirm the current draft returns.
+6. Try 320 px, tablet and desktop widths, increased text size and reduced motion.
+7. Build and run production preview. Confirm `?mock=true` does nothing and development modules return 404. Production uses the deployed endpoint; do not use mock names there or submit real responses.

@@ -1,12 +1,12 @@
-# Proposed frontend API contract · version 1
+# Frontend API contract · version 1
 
-**Version 1 frontend contract for the separately maintained Google Apps Script backend.** The deployed endpoint is configured in `public/js/config.js`. Manual anonymous POST, redirect, CORS, localhost browser fetch and JSON parsing checks have passed. Authenticated response compatibility still needs approved integration testing; the health response alone does not verify every RSVP operation. This repository contains frontend code and browser-only fictional mocks. Do not copy private guest data or real tokens into this public document. Backend RSVP submissions and confirmation emails are currently intentionally disabled.
+**Version 1 frontend contract for the separately maintained Google Apps Script backend.** The deployed endpoint is configured in `public/js/config.js`. Manual anonymous POST, redirect, CORS, localhost browser fetch and JSON parsing checks have passed. Combined lookup response compatibility still needs approved integration testing; the health response alone does not verify every RSVP operation. This repository contains frontend code and browser-only fictional mocks. Do not copy private guest data or real tokens into this public document. Backend RSVP submissions and confirmation emails are currently intentionally disabled.
 
-## Transport proposal and integration gate
+## Centralized transport and integration gate
 
 The public HTTPS `/exec` endpoint is centralized in `public/js/config.js`. It is an address, not a secret. All operations use **POST to the same URL**, with `Content-Type: text/plain;charset=UTF-8` and a JSON-serialized body. No custom authorization headers, cookies, query credentials or tokens in URLs are used. `credentials: "omit"`, `mode: "cors"`, `redirect: "follow"`, `cache: "no-store"`, and `referrerPolicy: "no-referrer"` are explicit. A 15-second configurable timeout covers the request and reading its response body.
 
-This proposal uses a CORS-safelisted content type to avoid a preflight. It **does not bypass CORS**: the browser must still receive a readable cross-origin response. Google documents that Content Service redirects its response to a one-time URL on `script.googleusercontent.com`; clients must follow redirects. The static site's content security policy allows connections to `script.google.com` and `script.googleusercontent.com` for this reason. Recheck it if the agreed endpoint changes.
+The transport uses a CORS-safelisted content type to avoid a preflight. It **does not bypass CORS**: the browser must still receive a readable cross-origin response. Google documents that Content Service redirects its response to a one-time URL on `script.googleusercontent.com`; clients must follow redirects. The static site's content security policy allows connections to `script.google.com` and `script.googleusercontent.com` for this reason. Recheck it if the agreed endpoint changes.
 
 Before release, test the actual Apps Script deployment from the intended RSVP origin in Chrome, Safari/iOS and Firefox, including redirects, anonymous/Google-signed-out access, error responses and timeout recovery. Confirm deployment permissions are appropriate for guests without Google sign-in. If the deployment cannot return readable responses, the contract/hosting approach must be coordinated separately before release. No proxy or backend is included in this frontend scope. Never use `mode: "no-cors"` (opaque responses cannot confirm a save), JSONP, or a GET query containing secrets. Do not claim success just because a request was sent.
 
@@ -48,9 +48,9 @@ Expected response:
 { "ok": true, "data": { "service": "wedding-rsvp", "version": 1 } }
 ```
 
-No PIN, session token, guest information or submission is needed. Health success confirms service availability, not authenticated RSVP response compatibility or whether submissions/emails are enabled. Automated tests do not call the real health endpoint; see the manual live-preview instructions in the README.
+No session token, guest information or submission is needed. Health success confirms service availability, not authenticated RSVP response compatibility or whether submissions/emails are enabled. Automated tests do not call the real health endpoint; see the manual live-preview instructions in the README.
 
-## 1. Verify invitation
+## 1. Find an invitation in one request
 
 Request:
 
@@ -58,26 +58,46 @@ Request:
 {
   "version": 1,
   "action": "verifyInvitation",
-  "firstName": "Wren",
-  "lastName": "Ash",
-  "pin": "0042"
+  "firstName": "Avery",
+  "lastName": "Willow"
 }
 ```
 
-Success `data`:
+Success envelope:
 
 ```json
 {
-  "sessionToken": "fictional-opaque-session-token",
-  "expiresAt": "2028-03-01T15:30:00Z"
+  "ok": true,
+  "data": {
+    "sessionToken": "fictional-opaque-session-token",
+    "expiresAt": "2028-03-01T15:30:00Z",
+    "invitation": {
+      "invitationId": "fictional-opaque-invitation-id",
+      "rsvpOpen": true,
+      "rsvpDeadline": null,
+      "confirmationEmail": "",
+      "attendees": [
+        {
+          "id": "fictional-seat-1",
+          "displayName": "Avery Willow",
+          "requiresName": false,
+          "response": null
+        }
+      ]
+    }
+  }
 }
 ```
 
-The PIN is a four-digit **string** throughout; never convert it to a number. The backend defines name normalization, matches invitation credentials, rate-limits attempts, returns a generic `INVALID_INVITATION` for mismatches, and issues an unguessable, expiring token scoped only to that invitation. Do not ship a guest lookup table or authentication secret to the browser. The UI clears the PIN after initiating verification and retains the token only inside the API client's memory. The proposed client rejects missing, malformed, or already-expired session metadata.
+The backend matches normalized first and last names and returns the entire authorized invitation. Incorrect or nonexistent names, ambiguous names matching multiple invitations, and guests without an assigned invitation all return `INVALID_INVITATION`. The UI asks guests to check their first and last name or contact Maya and Benjamin for assistance. Name-only lookup is not strong identity verification. There is no autocomplete, searchable guest directory, or client-side guest list in production.
 
-## 2. Retrieve authorized attendees and existing responses
+`createApiClient.verifyInvitation` validates a nonempty session token and a future timezone-qualified `expiresAt`, then validates the nested `invitation` using the same validator as an explicit refresh. Only after the complete response passes validation does it keep the token privately in memory and return the invitation to the app. A failed or malformed verification clears any previous session and retains no new session. The token is never returned to application state.
 
-Request:
+Initial lookup and re-verification after session expiry each make exactly **one API POST**: `verifyInvitation`. There is no immediate `getInvitation` call. This removes one sequential API round trip from the previous two-request lookup, measured at approximately 9.54 seconds in the browser. The revised live duration remains to be measured; Apps Script transport redirects remain unchanged.
+
+## 2. Invitation details and optional explicit refresh
+
+The `invitation` object above has the same shape as the `data` returned by `getInvitation`. That endpoint remains available through the centralized client for a future explicit invitation refresh; the normal lookup and expired-session recovery flows do not call it.
 
 ```json
 {
@@ -87,44 +107,17 @@ Request:
 }
 ```
 
-Success `data`:
-
-```json
-{
-  "invitationId": "fictional-invitation-1",
-  "rsvpOpen": true,
-  "rsvpDeadline": null,
-  "confirmationEmail": "wren@example.test",
-  "attendees": [
-    {
-      "id": "fictional-seat-1",
-      "displayName": "Wren Ash",
-      "requiresName": false,
-      "response": {
-        "attendance": "accept",
-        "guestName": null,
-        "dietaryRestrictions": "Vegetarian"
-      }
-    },
-    {
-      "id": "fictional-seat-2",
-      "displayName": "Your guest",
-      "requiresName": true,
-      "response": null
-    }
-  ]
-}
-```
-
-- `invitationId` is a required stable, globally unique opaque invitation identifier. It is returned only after authorization and lets the frontend restore an expired session's draft only to the same reverified invitation.
-- `attendees` is the entire authorized invitation membership. Every record is exactly one seat. IDs must be unique nonempty strings, and display names nonempty strings. The initial frontend accepts 1–50 records as a defensive response-shape limit; coordinate if a different bound is needed.
-- `requiresName` is a required boolean set by the backend, not a client-created plus-one permission. Named attendees keep their backend display name. No attendee-creation or meal-selection operation exists.
-- A missing or `null` `response` means no response yet. The UI leaves both attendance options unselected. Existing responses must use `accept` or `decline` and prepopulate the form.
-- `guestName` is the actual full name of an unnamed accepting guest. `dietaryRestrictions` is optional free text. Missing/null text in an existing response becomes an empty field.
-- `confirmationEmail` may be empty/null when no response exists; otherwise prepopulate it.
-- `rsvpOpen` is required and authoritative. `false` disables submission. A non-null `rsvpDeadline` must be a timezone-qualified instant and is informational for the frontend. The public frontend deadline setting remains `null`; the frontend must honor `rsvpOpen: true` even with a past deadline, allowing the backend's administrative override. The backend enforces its current deadline/override policy on every save and may return `RSVP_CLOSED` if that decision changes after lookup.
+- `invitationId` is a required stable, globally unique opaque identifier. The spreadsheet's **Invitation ID** is an internal backend grouping identifier. Guests never supply or see grouping identifiers. The frontend uses the returned ID only to restore a current in-memory draft to the same reverified invitation.
+- `attendees` contains the entire authorized invitation membership. Every record is exactly one seat. IDs must be unique nonempty strings, and display names nonempty strings. The frontend accepts 1–50 records as a defensive response-shape limit.
+- `requiresName` is a required boolean set by the backend. Named attendees keep their backend display name. An unnamed seat displays a generic label, such as “Your guest”; the backend does not disclose a previously supplied actual guest name. No attendee-creation or meal-selection operation exists.
+- A missing or `null` `response` means no response yet. Both attendance options remain unselected. An existing response uses `accept` or `decline`, for example `"response": { "attendance": "accept" }`; attendance prepopulates.
+- **Privacy:** previous confirmation emails, dietary restrictions and actual unnamed guest names are intentionally undisclosed. `confirmationEmail` may be empty, null or absent; saved `guestName` and `dietaryRestrictions` may be missing/null. Fresh lookups initialize these personal fields empty. The UI explains that guests editing an RSVP must reenter their confirmation email and any applicable guest names and dietary restrictions. Leaving dietary restrictions blank replaces previously supplied dietary information on submission. An attending unnamed guest still requires a full name.
+- The app does not recover undisclosed details from browser storage or another endpoint. Only answers entered during the current page session survive review/back navigation and matched-invitation session recovery. Reloading or starting another invitation discards them.
+- `rsvpOpen` is required and authoritative. `false` disables submission with “Online RSVPs are currently closed. Please contact Maya and Benjamin if you need assistance.” Closure does not imply that a deadline passed. A non-null `rsvpDeadline` must be a timezone-qualified instant and is informational. The frontend deadline setting stays `null`; `rsvpOpen: true` is honored even with a past deadline to support the backend administrative override. Save-time `RSVP_CLOSED` also disables submission.
 
 ## 3. Submit the complete invitation response
+
+The `submitRsvp` request and response contract is unchanged. The API version remains **1** for every action.
 
 Request:
 
@@ -173,13 +166,13 @@ The backend must:
 5. Apply the complete invitation change consistently. Do not acknowledge partial writes as saved. Existing responses may be replaced by authorized guests until closure. Define concurrency handling for simultaneous family sessions; this draft proposes last successful complete save wins, to be confirmed.
 6. Deduplicate a retried `requestId`, scoped to the invitation, and return the original successful receipt for an identical request. Reject reuse with a different payload. A browser timeout does not prove that the write failed. The frontend keeps the ID while retrying an unchanged payload; edits get a new UUID. Idempotency retention and atomicity must be implemented and agreed separately.
 
-The frontend sends `guestName: null` for named or declining attendees, and empty dietary details for declines. Corrections are preserved locally while navigating. It never persists tokens, PINs or guest data to localStorage/sessionStorage, and it does not auto-retry saves.
+The frontend sends `guestName: null` for named or declining attendees, and empty dietary details for declines. Corrections are preserved locally while navigating. It never persists tokens or guest data to localStorage/sessionStorage, and it does not auto-retry saves.
 
 ## Error codes
 
 | Code | Client behavior |
 | --- | --- |
-| `INVALID_INVITATION` | Generic name/PIN mismatch; allow retry |
+| `INVALID_INVITATION` | Incorrect, ambiguous or unassigned name; ask guest to check their name or contact Maya and Benjamin |
 | `SESSION_EXPIRED` | Clear API session; require verification; restore drafts only after matching invitation ID and authorized seat IDs |
 | `RSVP_CLOSED` | Explain closure; disable submissions and modifications |
 | `RATE_LIMITED` | Ask guest to wait before retrying |
@@ -191,4 +184,4 @@ Local transport errors are `NETWORK`, `TIMEOUT`, `NOT_CONFIGURED`, and `INVALID_
 
 ## Outstanding coordination
 
-Transport availability from localhost is manually confirmed. Validate authenticated verification/invitation shapes against this contract using approved test invitations, including `expiresAt`, stable `invitationId`, authorized attendee records, `rsvpOpen` and nullable/timezone-qualified `rsvpDeadline`. Unknown backend error codes currently become a generic service error; coordinate any additional disabled-submission code before release. Confirm token lifetime, name matching, backend deadline/override behavior, field limits, idempotency retention, concurrent updates, rate limits, email behavior and consistent save acknowledgements. Do not exercise real saves while backend submissions/emails are intentionally disabled. Repeat origin-specific browser checks before deployment. No production spreadsheet access is needed to develop this frontend.
+Transport availability from localhost is manually confirmed. Validate combined verification/session/invitation shapes and one-request lookup/re-verification against this contract using approved test invitations, including `expiresAt`, stable `invitationId`, authorized attendee records, `rsvpOpen` and nullable/timezone-qualified `rsvpDeadline`. Unknown backend error codes currently become a generic service error; coordinate any additional disabled-submission code before release. Confirm privacy omissions, token lifetime, normalized name matching (including ambiguous and unassigned cases), backend deadline/override behavior, field limits, idempotency retention, concurrent updates, rate limits, email behavior and consistent save acknowledgements. Do not exercise real saves while backend submissions/emails are intentionally disabled. Repeat origin-specific browser checks before deployment. No production spreadsheet access is needed to develop this frontend.

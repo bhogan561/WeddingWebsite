@@ -44,7 +44,7 @@
       <div class="card-body">
         <p class="eyebrow" id="step-kicker">A little note of reply</p>
         <h2 id="step-heading" tabindex="-1">Find your invitation</h2>
-        <p class="step-intro" id="step-intro">Enter your name as it appears on your invitation, along with your four-digit invitation PIN.</p>
+        <p class="step-intro" id="step-intro">Enter your first and last name as they appear on your invitation.</p>
         <p id="deadline-note" class="deadline-note" hidden></p>
         <div id="notice" class="notice" role="alert" hidden></div>
         <p id="request-status" class="request-status" role="status" aria-live="polite"></p>
@@ -62,17 +62,12 @@
               <p class="field-error" id="lastName-error" hidden></p>
             </div>
           </div>
-          <div class="field pin-field">
-            <label for="pin">Invitation PIN</label>
-            <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" required aria-describedby="pin-hint pin-error">
-            <p class="field-hint" id="pin-hint">The four digits on your invitation, including any leading zeros.</p>
-            <p class="field-error" id="pin-error" hidden></p>
-          </div>
           <button class="button primary full-width" type="submit">Find my invitation</button>
           <p class="form-footnote">Your invitation is your guide. Please respond for each guest listed.</p>
         </form>
 
         <form id="attendance-form" class="step-panel" novalidate hidden autocomplete="off">
+          <p id="existing-response-note" class="notice" hidden>Your previous attendance selections are shown. For your privacy, previously saved personal details are not shown. Please reenter your confirmation email and any applicable guest names and dietary restrictions. Leaving dietary restrictions blank replaces previously supplied dietary information.</p>
           <div id="attendee-fields"></div>
           <div class="actions">
             <button class="button text-button" id="start-over" type="button">Find another invitation</button>
@@ -85,7 +80,7 @@
           <div class="field email-field">
             <label for="email">Confirmation email</label>
             <input id="email" name="email" type="email" autocomplete="off" inputmode="email" maxlength="254" required aria-describedby="email-hint email-error">
-            <p class="field-hint" id="email-hint">The email address for your RSVP confirmation.</p>
+            <p class="field-hint" id="email-hint">The email address for your RSVP confirmation. Please reenter it when updating a previous RSVP.</p>
             <p class="field-error" id="email-error" hidden></p>
           </div>
           <div class="actions">
